@@ -1,11 +1,11 @@
-# 🎵 Pyracube
+# Pyracube
 
 <p align="center">
   <b>Your music. Your storage. Your way.</b>
 </p>
 
 <p align="center">
-  A modern, offline-first Android music player built for people who want control over their own music library.
+  A modern, offline-first Android music player built for people who want full control over their music library.
 </p>
 
 <p align="center">
@@ -17,103 +17,207 @@
 
 ---
 
-## 🎧 About Pyracube
+## About Pyracube
 
 **Pyracube** is an offline-first Android music player designed around your local music collection.
 
-Instead of relying on a cloud music library, Pyracube lets you manage and play music stored on your device or SD card while keeping playback and library data locally on the device.
-
-The goal is simple:
+No cloud subscriptions. No streaming required. Pyracube lets you manage and play music stored on your device or SD card while keeping all playback and library data completely local.
 
 > **Give users control over their music, their storage, and how they listen.**
 
 ---
 
-## ✨ Features
+## Features
 
-### 🎵 Music Library
+### Music Library
 
-- Scan music stored on the device
-- Support for external SD card storage
-- Read embedded song metadata
-- Display embedded album artwork
-- Organize and sort your music library
-- Persistent library sorting preferences
-- Refresh the library when files are added or removed externally
-- Preserve library metadata when refreshing
+| Feature | Status |
+|---|---|
+| Scan music from Android MediaStore | Done |
+| Scan music from a user-selected folder (SAF) | Done |
+| Support for external SD card storage | Done |
+| Read embedded song metadata (title, artist, album, duration) | Done |
+| Extract and cache album artwork | Done |
+| Sort by title, artist, or date added | Done |
+| Ascending / descending sort with persisted preferences | Done |
+| Refresh library when files change externally | Done |
+| Preserve metadata across library refreshes | Done |
 
-### ▶️ Music Playback
+### Playback
 
-- Local music playback
-- Background playback
-- Media controls
-- Persistent playback state
-- Resume playback after reopening the app
-- Smooth seeking
-- Album artwork during playback
-- Queue-based playback
+| Feature | Status |
+|---|---|
+| Local music playback via Media3 (ExoPlayer) | Done |
+| Background playback with foreground service | Done |
+| Lock screen and notification media controls | Done |
+| Play / Pause / Next / Previous | Done |
+| Smooth seeking with drag and tap | Done |
+| Album artwork display during playback | Done |
+| Mini player with playback controls | Done |
 
-### 📥 Download Manager
+### Smart Shuffle
 
-Pyracube includes a controlled download queue for supported media sources.
+Pyracube implements a **cycle-aware shuffle** system instead of simple randomization.
 
-- YouTube single-video downloads
-- YouTube playlist support
-- Individual queue entries for playlist songs
-- Download progress tracking
-- Failed download handling
-- Retry / Restart downloads
-- Cancel active downloads
-- Cancel pending downloads
-- Independent playlist download tasks
-- Controlled download concurrency
-- Task-isolated temporary files
-- Duplicate protection
-- Automatic metadata extraction
-- Downloads saved directly to the selected Music Storage location
+Every time shuffle is enabled, a unique ordering of all queued songs is generated. Songs play through that cycle in order without repeating. When the cycle completes, a fresh cycle is generated automatically.
 
-Large playlists are queued instead of attempting to download everything simultaneously.
+| Feature | Status |
+|---|---|
+| Cycle-aware shuffle (no repeats within a cycle) | Done |
+| Persistent shuffle order across app restarts | Done |
+| Completed song tracking per cycle | Done |
+| New cycle auto-generation after completing one | Done |
+| Shuffle state restoration on restart | Done |
 
-### 📂 Storage
+### Repeat
 
-Choose where your music lives.
+| Feature | Status |
+|---|---|
+| Repeat Off | Done |
+| Repeat All | Done |
+| Repeat One | Done |
+| Cycle through modes with a single button | Done |
+| Repeat mode persisted across restarts | Done |
 
-- Internal storage
-- External SD card
-- Android Storage Access Framework
-- Persistent folder permissions
-- Library synchronization with selected storage
+### Queue
 
-If music is added or removed outside Pyracube, the Library can be refreshed without restarting the application.
+| Feature | Status |
+|---|---|
+| Queue-based playback | Done |
+| Persistent queue via Room database | Done |
+| Queue restoration after app restart | Done |
+| Position tracking and restoration | Done |
+| Current index tracking | Done |
+
+### Search
+
+| Feature | Status |
+|---|---|
+| Real-time local library search | Done |
+| Search by song title | Done |
+| Search by artist name | Done |
+| Case-insensitive matching | Done |
+| Result count display | Done |
+| Empty state handling | Done |
+
+### Download Manager
+
+A controlled download queue for fetching music from supported media sources.
+
+| Feature | Status |
+|---|---|
+| Direct audio URL downloads (MP3, M4A, FLAC, WAV, OGG, AAC, OPUS) | Done |
+| YouTube single-video downloads via yt-dlp | Done |
+| YouTube playlist support with automatic entry extraction | Done |
+| Playlist deduplication | Done |
+| Individual queue entries per playlist song | Done |
+| Download progress tracking | Done |
+| Cancel active downloads | Done |
+| Cancel pending downloads | Done |
+| Retry failed downloads | Done |
+| Delete completed / failed / cancelled entries | Done |
+| Controlled concurrency (max 1 active download) | Done |
+| Automatic metadata extraction from downloaded files | Done |
+| Task-isolated temporary files | Done |
+| Duplicate download protection | Done |
+| Downloads saved to selected music storage folder | Done |
+
+Large playlists are queued sequentially instead of downloading everything simultaneously.
+
+### Storage
+
+| Feature | Status |
+|---|---|
+| Choose music folder via Android Storage Access Framework | Done |
+| Internal storage support | Done |
+| External SD card support | Done |
+| Persistent folder permissions | Done |
+| Library synchronization with selected storage | Done |
+| Rescan library without restarting the app | Done |
+
+### UI
+
+| Feature | Status |
+|---|---|
+| Dark theme with Material 3 design | Done |
+| 5-tab navigation (Home, Search, Library, Downloads, Settings) | Done |
+| Full-screen player with album artwork | Done |
+| Mini player with progress indicator | Done |
+| Time-of-day greeting on home screen | Done |
+| Sortable library with song count | Done |
+| Download queue with status badges | Done |
+| Responsive empty states | Done |
 
 ---
 
-## 🔀 Coming Soon
-
-Pyracube is actively being developed. Planned and upcoming features include:
-
-- Smart shuffle with no repeated songs within a shuffle cycle
-- Persistent shuffle history
-- Shuffle state restoration after app restart
-- Repeat One / Repeat All / Repeat Off
-- Custom drag-and-drop song ordering
-- More advanced playlists
-- Improved queue management
-- More player customization
-- Additional metadata support
-- UI and performance improvements
-
----
-
-## 🧠 Smart Shuffle
-
-One of Pyracube's planned features is a persistent shuffle system designed around a **shuffle cycle**.
-
-Instead of randomly choosing a song every time:
+## Architecture
 
 ```text
-Song A
-Song B
-Song C
-Song D
-Song E
+com.pyracube.music/
+  MainActivity.kt              Single-activity Compose entry point
+
+  data/
+    AppDatabase.kt             Room database (songs, downloads, queue)
+    MusicRepository.kt         Library scanning and sync orchestration
+    MusicScanner.kt            MediaStore and SAF folder scanning
+    DownloadRepository.kt      Download task management
+    DownloadWorker.kt          WorkManager background download execution
+    DownloadQueueController.kt Concurrency control for active downloads
+    PlaybackQueueRepository.kt Queue, shuffle, and repeat persistence
+
+  player/
+    PlayerManager.kt           Core playback logic and state management
+    MusicPlaybackService.kt    MediaSession foreground service
+
+  ui/
+    theme/                     Color, typography, and Material 3 theme
+    screens/                   All composable screens
+    components/                Reusable UI components (MiniPlayer, BottomNav)
+```
+
+### Key Technologies
+
+| Library | Purpose |
+|---|---|
+| Jetpack Compose + Material 3 | UI layer |
+| Media3 (ExoPlayer) | Audio playback engine |
+| Media3 Session | Background service and media controls |
+| Room | Local database (songs, downloads, queue) |
+| WorkManager | Background download scheduling |
+| Coil 3 | Async image loading for album artwork |
+| yt-dlp (via local AAR) | YouTube audio extraction |
+| DocumentFile | Storage Access Framework helpers |
+
+---
+
+## Tech Stack
+
+| Component | Version |
+|---|---|
+| Kotlin | 2.2.10 |
+| Compose BOM | 2026.02.01 |
+| Media3 | 1.8.0 |
+| Room | 2.8.0 |
+| WorkManager | 2.10.0 |
+| Coil | 3.3.0 |
+| Min SDK | 26 |
+| Target SDK | 37 |
+
+---
+
+## Coming Soon
+
+- Custom drag-and-drop song ordering
+- Advanced playlist creation and management
+- Improved queue management UI
+- Player customization (themes, accent colors)
+- Additional metadata support
+- Light theme
+- Audio equalizer
+- Home screen widgets
+
+---
+
+## License
+
+This project is private and not currently open source.

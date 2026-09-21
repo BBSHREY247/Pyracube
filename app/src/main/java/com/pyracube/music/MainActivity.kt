@@ -5,14 +5,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -20,13 +17,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.media3.session.MediaController
 import com.pyracube.music.data.DownloadRepository
@@ -44,21 +38,10 @@ import com.pyracube.music.ui.screens.MoreScreen
 import com.pyracube.music.ui.screens.PlayerScreen
 import com.pyracube.music.ui.screens.SearchScreen
 import com.pyracube.music.ui.screens.StorageScreen
+import com.pyracube.music.ui.theme.PyracubeBackground
 import com.pyracube.music.ui.theme.PyracubeTheme
-import com.pyracube.music.data.YtDlpDownloadEngine
-import dev.ffmpegkit_maintained.ytdlp.YtDlpRequest
-import java.io.File
-import androidx.lifecycle.lifecycleScope
-import com.pyracube.music.data.YouTubeThumbnailTest
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.MainScope
-import android.util.Log
 import dev.ffmpegkit_maintained.ytdlp.YtDlp
-
-private val PyracubeBackground = Color(0xFF080C0B)
-private val PyracubeAccent = Color(0xFF39E6A5)
-private val PyracubeText = Color(0xFFF1F7F5)
-private val PyracubeSecondaryText = Color(0xFF91A09B)
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -78,7 +61,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun PyracubeApp() {
 
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val scope = rememberCoroutineScope()
 
     var selectedTab by remember {
         mutableIntStateOf(0)
@@ -105,8 +88,7 @@ fun PyracubeApp() {
     }
 
 
-    val context =
-        androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
 
     // =========================================================
     // PLAYER
@@ -347,6 +329,10 @@ fun PyracubeApp() {
                 0 -> {
 
                     HomeScreen(
+                        songs = songs,
+                        onNavigateToLibrary = {
+                            selectedTab = 2
+                        },
                         modifier =
                             Modifier.padding(
                                 paddingValues
@@ -361,6 +347,18 @@ fun PyracubeApp() {
                 1 -> {
 
                     SearchScreen(
+                        songs = songs,
+                        onSongClick = { song, sortedSongs ->
+
+                            controller?.let {
+
+                                playerManager.playSong(
+                                    controller = it,
+                                    songs = sortedSongs,
+                                    selectedSong = song
+                                )
+                            }
+                        },
                         modifier =
                             Modifier.padding(
                                 paddingValues
@@ -444,54 +442,3 @@ fun PyracubeApp() {
     }
 }
 
-// =============================================================
-// PLACEHOLDER SCREEN
-// =============================================================
-
-@Composable
-fun PlaceholderScreen(
-    title: String,
-    subtitle: String
-) {
-
-    Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .background(
-                    PyracubeBackground
-                ),
-
-        contentAlignment =
-            Alignment.Center
-    ) {
-
-        Column(
-            horizontalAlignment =
-                Alignment.CenterHorizontally,
-
-            modifier =
-                Modifier.padding(30.dp)
-        ) {
-
-            Text(
-                text = "♫",
-                color = PyracubeAccent,
-                fontSize = 52.sp
-            )
-
-            Text(
-                text = title,
-                color = PyracubeText,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            Text(
-                text = subtitle,
-                color = PyracubeSecondaryText,
-                fontSize = 15.sp
-            )
-        }
-    }
-}

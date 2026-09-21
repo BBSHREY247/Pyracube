@@ -6,10 +6,20 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
-import kotlin.random.Random
+
+data class AdvanceResult(
+    val songId: Long?,
+    val queueIndex: Int,
+    val isNewCycle: Boolean = false,
+    val newShuffleSongIds: List<Long>? = null
+)
+
+data class PreviousResult(
+    val songId: Long?,
+    val queueIndex: Int
+)
 
 class PlaybackQueueRepository(
     context: Context
@@ -40,6 +50,7 @@ class PlaybackQueueRepository(
         val queue = PlaybackQueueEntity(
             id = PlaybackQueueEntity.ACTIVE_QUEUE_ID,
             songIds = songIds.toJsonArray(),
+            shuffleSongIds = "[]",
             currentIndex = startIndex,
             shuffleEnabled = false,
             repeatMode = PlaybackQueueEntity.REPEAT_OFF,
@@ -52,7 +63,7 @@ class PlaybackQueueRepository(
     }
 
     /**
-     * Get the ordered song IDs from the queue.
+     * Get the ordered base song IDs from the queue.
      */
     suspend fun getSongIds(): List<Long> {
         val queue = getQueue() ?: return emptyList()
@@ -60,169 +71,241 @@ class PlaybackQueueRepository(
     }
 
     /**
+     * Get the active shuffled song IDs from the queue.
+     */
+    suspend fun getShuffleSongIds(): List<Long> {
+        val queue = getQueue() ?: return emptyList()
+        return queue.shuffleSongIds.fromJsonArray()
+    }
+
+    /**
+     * Get active song IDs according to current shuffle state.
+     */
+    suspend fun getActiveSongIds(): List<Long> {
+        val queue = getQueue() ?: return emptyList()
+        val shuffleIds = queue.shuffleSongIds.fromJsonArray()
+        return if (queue.shuffleEnabled && shuffleIds.isNotEmpty()) {
+            shuffleIds
+        } else {
+            queue.songIds.fromJsonArray()
+        }
+    }
+
+    /**
      * Get the current song ID.
      */
     suspend fun getCurrentSongId(): Long? {
         val queue = getQueue() ?: return null
-        val ids = queue.songIds.fromJsonArray()
+        val ids = getActiveSongIds()
         if (queue.currentIndex !in ids.indices) return null
         return ids[queue.currentIndex]
     }
 
     /**
+     * Enable shuffle mode.
+     * Preserves base queue, current song, and already completed songs in this cycle.
+     * Remaining uncompleted songs are randomized.
+     */
+    suspend fun enableShuffle(): PlaybackQueueEntity = withContext(Dispatchers.IO) {
+        val queue = getQueue() ?: return@withContext PlaybackQueueEntity()
+        val allIds = queue.songIds.fromJsonArray()
+        val currentSongId = getCurrentSongId()
+
+        val completed = queue.shuffleCompletedIds.fromJsonArray().toMutableList()
+        if (currentSongId != null) {
+            completed.remove(currentSongId)
+        }
+
+        val shuffleOrder: List<Long>
+        val newIndex: Int
+
+        // If cycle was already exhausted, start a fresh cycle
+        if (allIds.isNotEmpty() && completed.size >= allIds.size) {
+            completed.clear()
+            val remaining = allIds.filter { it != currentSongId }.shuffled()
+            shuffleOrder = if (currentSongId != null) listOf(currentSongId) + remaining else allIds.shuffled()
+            newIndex = 0
+        } else {
+            val remaining = allIds.filter { it !in completed && it != currentSongId }.shuffled()
+            shuffleOrder = completed + (if (currentSongId != null) listOf(currentSongId) else emptyList()) + remaining
+            newIndex = if (currentSongId != null) {
+                val idx = shuffleOrder.indexOf(currentSongId)
+                if (idx >= 0) idx else 0
+            } else {
+                0
+            }
+        }
+
+        val updatedQueue = queue.copy(
+            shuffleEnabled = true,
+            shuffleSongIds = shuffleOrder.toJsonArray(),
+            shuffleCompletedIds = completed.toJsonArray(),
+            currentIndex = newIndex
+        )
+        queueDao.saveQueue(updatedQueue)
+        updatedQueue
+    }
+
+    /**
+     * Disable shuffle mode.
+     * Restores original queue ordering, preserves current playing song and position.
+     * Keeps shuffle history intact.
+     */
+    suspend fun disableShuffle(): PlaybackQueueEntity = withContext(Dispatchers.IO) {
+        val queue = getQueue() ?: return@withContext PlaybackQueueEntity()
+        val currentSongId = getCurrentSongId()
+        val baseIds = queue.songIds.fromJsonArray()
+
+        val baseIndex = if (currentSongId != null) {
+            val idx = baseIds.indexOf(currentSongId)
+            if (idx >= 0) idx else 0
+        } else {
+            0
+        }
+
+        val updatedQueue = queue.copy(
+            shuffleEnabled = false,
+            currentIndex = baseIndex
+        )
+        queueDao.saveQueue(updatedQueue)
+        updatedQueue
+    }
+
+    /**
+     * Start a new shuffle cycle when all songs have completed.
+     */
+    suspend fun startNewShuffleCycle(): PlaybackQueueEntity = withContext(Dispatchers.IO) {
+        val queue = getQueue() ?: return@withContext PlaybackQueueEntity()
+        val allIds = queue.songIds.fromJsonArray()
+        val newOrder = allIds.shuffled()
+
+        val updatedQueue = queue.copy(
+            shuffleSongIds = newOrder.toJsonArray(),
+            shuffleCompletedIds = "[]",
+            currentIndex = 0
+        )
+        queueDao.saveQueue(updatedQueue)
+        updatedQueue
+    }
+
+    /**
      * Mark a song as completed in the shuffle cycle.
-     * This removes it from the remaining pool.
      */
     suspend fun markShuffleCompleted(songId: Long) = withContext(Dispatchers.IO) {
         val queue = getQueue() ?: return@withContext
         val completed = queue.shuffleCompletedIds.fromJsonArray().toMutableList()
         if (!completed.contains(songId)) {
             completed.add(songId)
-            queueDao.saveQueue(
-                queue.copy(
-                    shuffleCompletedIds = completed.toJsonArray()
-                )
+            queueDao.updateShuffleCompletedIds(
+                PlaybackQueueEntity.ACTIVE_QUEUE_ID,
+                completed.toJsonArray()
             )
         }
-    }
-
-    /**
-     * Get the next song ID for shuffle mode.
-     * Implements the shuffle-bag algorithm:
-     * - Pick a random song from remaining (not completed) songs
-     * - If pool is empty, start a new cycle
-     * - Returns null if queue is empty
-     */
-    suspend fun getNextShuffleSongId(): Long? = withContext(Dispatchers.IO) {
-        val queue = getQueue() ?: return@withContext null
-        val allIds = queue.songIds.fromJsonArray()
-        if (allIds.isEmpty()) return@withContext null
-
-        val completedIds = queue.shuffleCompletedIds.fromJsonArray().toSet()
-
-        // Filter to remaining songs
-        val remaining = allIds.filter { it !in completedIds }
-
-        if (remaining.isEmpty()) {
-            // Pool exhausted — start new cycle
-            Log.i("PlaybackQueueRepo", "Shuffle pool exhausted, starting new cycle")
-            queueDao.saveQueue(
-                queue.copy(shuffleCompletedIds = "[]")
-            )
-            // All songs are now eligible again
-            val nextIndex = Random.nextInt(allIds.size)
-            queueDao.saveQueue(
-                queue.copy(currentIndex = nextIndex)
-            )
-            return@withContext allIds[nextIndex]
-        }
-
-        // Pick random from remaining
-        val nextId = remaining[Random.nextInt(remaining.size)]
-        val nextIndex = allIds.indexOf(nextId)
-        queueDao.saveQueue(
-            queue.copy(currentIndex = nextIndex)
-        )
-        nextId
-    }
-
-    /**
-     * Get the previous song ID (for history navigation).
-     * In shuffle mode, returns the previously completed song.
-     * In normal mode, returns the previous index.
-     */
-    suspend fun getPreviousSongId(): Long? = withContext(Dispatchers.IO) {
-        val queue = getQueue() ?: return@withContext null
-        val allIds = queue.songIds.fromJsonArray()
-        if (allIds.isEmpty()) return@withContext null
-
-        if (queue.shuffleEnabled) {
-            val completed = queue.shuffleCompletedIds.fromJsonArray()
-            if (completed.isEmpty()) return@withContext null
-
-            // Previous is the last completed song
-            val previousId = completed.last()
-            val previousIndex = allIds.indexOf(previousId)
-
-            // Remove from completed so it becomes eligible again
-            val newCompleted = completed.dropLast(1)
-            queueDao.saveQueue(
-                queue.copy(
-                    currentIndex = previousIndex,
-                    shuffleCompletedIds = newCompleted.toJsonArray()
-                )
-            )
-            return@withContext previousId
-        }
-
-        // Normal mode: just go to previous index
-        val prevIndex = (queue.currentIndex - 1).coerceAtLeast(0)
-        queueDao.saveQueue(queue.copy(currentIndex = prevIndex))
-        allIds[prevIndex]
     }
 
     /**
      * Advance to the next song in the queue.
-     * Returns the next song ID or null if queue is done.
+     * Returns the next song info or null if queue is done.
      */
-    suspend fun advanceToNext(): Long? = withContext(Dispatchers.IO) {
-        val queue = getQueue() ?: return@withContext null
-        val allIds = queue.songIds.fromJsonArray()
-        if (allIds.isEmpty()) return@withContext null
+    suspend fun advanceToNext(): AdvanceResult = withContext(Dispatchers.IO) {
+        val queue = getQueue() ?: return@withContext AdvanceResult(null, 0)
 
-        if (queue.shuffleEnabled) {
-            return@withContext getNextShuffleSongId()
+        if (!queue.shuffleEnabled) {
+            val allIds = queue.songIds.fromJsonArray()
+            if (allIds.isEmpty()) return@withContext AdvanceResult(null, 0)
+
+            val nextIndex = queue.currentIndex + 1
+            return@withContext when {
+                nextIndex < allIds.size -> {
+                    queueDao.updateCurrentIndex(PlaybackQueueEntity.ACTIVE_QUEUE_ID, nextIndex)
+                    AdvanceResult(allIds[nextIndex], nextIndex)
+                }
+                queue.repeatMode == PlaybackQueueEntity.REPEAT_ALL -> {
+                    queueDao.updateCurrentIndex(PlaybackQueueEntity.ACTIVE_QUEUE_ID, 0)
+                    AdvanceResult(allIds[0], 0)
+                }
+                else -> {
+                    AdvanceResult(null, allIds.size)
+                }
+            }
         }
 
-        // Normal mode
+        // Shuffle is ON
+        val shuffleIds = queue.shuffleSongIds.fromJsonArray()
+        if (shuffleIds.isEmpty()) return@withContext AdvanceResult(null, 0)
+
         val nextIndex = queue.currentIndex + 1
-
-        when {
-            nextIndex < allIds.size -> {
-                queueDao.saveQueue(queue.copy(currentIndex = nextIndex))
-                allIds[nextIndex]
-            }
-            queue.repeatMode == PlaybackQueueEntity.REPEAT_ALL -> {
-                queueDao.saveQueue(queue.copy(currentIndex = 0))
-                allIds[0]
-            }
-            else -> null // Queue finished
+        if (nextIndex < shuffleIds.size) {
+            queueDao.updateCurrentIndex(PlaybackQueueEntity.ACTIVE_QUEUE_ID, nextIndex)
+            return@withContext AdvanceResult(shuffleIds[nextIndex], nextIndex)
         }
+
+        // Reached end of current shuffle cycle
+        if (queue.repeatMode == PlaybackQueueEntity.REPEAT_ALL) {
+            val allIds = queue.songIds.fromJsonArray()
+            val newOrder = allIds.shuffled()
+            val updated = queue.copy(
+                shuffleSongIds = newOrder.toJsonArray(),
+                shuffleCompletedIds = "[]",
+                currentIndex = 0
+            )
+            queueDao.saveQueue(updated)
+            return@withContext AdvanceResult(newOrder.getOrNull(0), 0, isNewCycle = true, newShuffleSongIds = newOrder)
+        }
+
+        AdvanceResult(null, shuffleIds.size)
     }
 
     /**
      * Go back to the previous song.
-     * Returns the previous song ID.
+     * In shuffle mode, steps backward in shuffle order.
      */
-    suspend fun goToPrevious(): Long? = withContext(Dispatchers.IO) {
-        getPreviousSongId()
-    }
+    suspend fun goToPrevious(): PreviousResult = withContext(Dispatchers.IO) {
+        val queue = getQueue() ?: return@withContext PreviousResult(null, 0)
 
-    /**
-     * Toggle shuffle mode.
-     */
-    suspend fun toggleShuffle() = withContext(Dispatchers.IO) {
-        val queue = getQueue() ?: return@withContext
-        val newShuffleState = !queue.shuffleEnabled
-        queueDao.saveQueue(
-            queue.copy(
-                shuffleEnabled = newShuffleState,
-                shuffleCompletedIds = if (!newShuffleState) "[]" else queue.shuffleCompletedIds
-            )
-        )
+        if (!queue.shuffleEnabled) {
+            val allIds = queue.songIds.fromJsonArray()
+            if (allIds.isEmpty()) return@withContext PreviousResult(null, 0)
+
+            val prevIndex = if (queue.currentIndex > 0) {
+                queue.currentIndex - 1
+            } else if (queue.repeatMode == PlaybackQueueEntity.REPEAT_ALL) {
+                allIds.lastIndex.coerceAtLeast(0)
+            } else {
+                0
+            }
+            queueDao.updateCurrentIndex(PlaybackQueueEntity.ACTIVE_QUEUE_ID, prevIndex)
+            return@withContext PreviousResult(allIds.getOrNull(prevIndex), prevIndex)
+        }
+
+        // Shuffle is ON: navigate back along shuffle history
+        val shuffleIds = queue.shuffleSongIds.fromJsonArray()
+        if (shuffleIds.isEmpty()) return@withContext PreviousResult(null, 0)
+
+        val prevIndex = if (queue.currentIndex > 0) {
+            queue.currentIndex - 1
+        } else if (queue.repeatMode == PlaybackQueueEntity.REPEAT_ALL) {
+            shuffleIds.lastIndex.coerceAtLeast(0)
+        } else {
+            0
+        }
+        queueDao.updateCurrentIndex(PlaybackQueueEntity.ACTIVE_QUEUE_ID, prevIndex)
+        PreviousResult(shuffleIds.getOrNull(prevIndex), prevIndex)
     }
 
     /**
      * Cycle repeat mode: OFF → ALL → ONE → OFF
      */
-    suspend fun cycleRepeatMode() = withContext(Dispatchers.IO) {
-        val queue = getQueue() ?: return@withContext
+    suspend fun cycleRepeatMode(): PlaybackQueueEntity = withContext(Dispatchers.IO) {
+        val queue = getQueue() ?: return@withContext PlaybackQueueEntity()
         val newMode = when (queue.repeatMode) {
             PlaybackQueueEntity.REPEAT_OFF -> PlaybackQueueEntity.REPEAT_ALL
             PlaybackQueueEntity.REPEAT_ALL -> PlaybackQueueEntity.REPEAT_ONE
             else -> PlaybackQueueEntity.REPEAT_OFF
         }
-        queueDao.saveQueue(queue.copy(repeatMode = newMode))
+        val updated = queue.copy(repeatMode = newMode)
+        queueDao.saveQueue(updated)
+        updated
     }
 
     /**
@@ -254,13 +337,14 @@ class PlaybackQueueRepository(
     }
 
     /**
-     * Check if a song is in the remaining shuffle pool.
+     * Check if all songs in the shuffle cycle have completed.
      */
-    suspend fun isSongInShufflePool(songId: Long): Boolean = withContext(Dispatchers.IO) {
+    suspend fun isCycleCompleted(): Boolean = withContext(Dispatchers.IO) {
         val queue = getQueue() ?: return@withContext false
         val allIds = queue.songIds.fromJsonArray()
+        if (allIds.isEmpty()) return@withContext false
         val completed = queue.shuffleCompletedIds.fromJsonArray().toSet()
-        songId in allIds && songId !in completed
+        allIds.all { it in completed }
     }
 
     /**
@@ -270,22 +354,29 @@ class PlaybackQueueRepository(
         val queue = getQueue() ?: return@withContext
         val ids = queue.songIds.fromJsonArray().toMutableList()
         val removedIndex = ids.indexOf(songId)
-        if (removedIndex == -1) return@withContext
+        if (removedIndex != -1) {
+            ids.remove(songId)
+        }
 
-        ids.remove(songId)
+        val shuffleIds = queue.shuffleSongIds.fromJsonArray().toMutableList()
+        val removedShuffleIndex = shuffleIds.indexOf(songId)
+        if (removedShuffleIndex != -1) {
+            shuffleIds.remove(songId)
+        }
 
         val completed = queue.shuffleCompletedIds.fromJsonArray().toMutableList()
         completed.remove(songId)
 
+        val activeList = if (queue.shuffleEnabled) shuffleIds else ids
         val newIndex = when {
-            queue.currentIndex > removedIndex -> queue.currentIndex - 1
-            queue.currentIndex == removedIndex && queue.currentIndex >= ids.size -> (ids.size - 1).coerceAtLeast(0)
+            queue.currentIndex >= activeList.size -> (activeList.size - 1).coerceAtLeast(0)
             else -> queue.currentIndex
         }
 
         queueDao.saveQueue(
             queue.copy(
                 songIds = ids.toJsonArray(),
+                shuffleSongIds = shuffleIds.toJsonArray(),
                 currentIndex = newIndex,
                 shuffleCompletedIds = completed.toJsonArray()
             )

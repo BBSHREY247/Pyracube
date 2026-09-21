@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,13 +38,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.pyracube.music.data.LibraryPreferences
 import com.pyracube.music.data.SongEntity
 import com.pyracube.music.ui.theme.PyracubeAccent
 import com.pyracube.music.ui.theme.PyracubeBackground
+import com.pyracube.music.ui.theme.PyracubeSurface
+import com.pyracube.music.ui.theme.PyracubeSurfaceVariant
+import com.pyracube.music.ui.theme.PyracubeTextMuted
 import com.pyracube.music.ui.theme.PyracubeTextPrimary
+import com.pyracube.music.ui.theme.PyracubeTextSecondary
 import java.io.File
 
 enum class SortField(val key: String, val label: String) {
@@ -53,8 +59,8 @@ enum class SortField(val key: String, val label: String) {
 }
 
 enum class SortDirection(val label: String) {
-    ASCENDING("Oldest / A–Z"),
-    DESCENDING("Newest / Z–A")
+    ASCENDING("Oldest / A\u2013Z"),
+    DESCENDING("Newest / Z\u2013A")
 }
 
 data class LibrarySort(
@@ -64,8 +70,8 @@ data class LibrarySort(
 
 private fun LibrarySort.displayLabel(): String {
     return when (field) {
-        SortField.TITLE -> if (direction == SortDirection.ASCENDING) "Title A–Z" else "Title Z–A"
-        SortField.ARTIST -> if (direction == SortDirection.ASCENDING) "Artist A–Z" else "Artist Z–A"
+        SortField.TITLE -> if (direction == SortDirection.ASCENDING) "Title A\u2013Z" else "Title Z\u2013A"
+        SortField.ARTIST -> if (direction == SortDirection.ASCENDING) "Artist A\u2013Z" else "Artist Z\u2013A"
         SortField.DATE_ADDED -> if (direction == SortDirection.ASCENDING) "Date Added (Oldest)" else "Date Added (Newest)"
     }
 }
@@ -116,7 +122,7 @@ fun LibraryScreen(
             .fillMaxSize()
             .background(PyracubeBackground)
             .padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         contentPadding = PaddingValues(
             top = 20.dp,
             bottom = 20.dp
@@ -136,10 +142,12 @@ fun LibraryScreen(
                         style = MaterialTheme.typography.headlineLarge
                     )
 
+                    Spacer(modifier = Modifier.height(4.dp))
+
                     Text(
-                        text = "Your offline music collection",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp)
+                        text = "${songs.size} songs in your collection",
+                        color = PyracubeTextSecondary,
+                        style = MaterialTheme.typography.bodyMedium
                     )
                 }
 
@@ -149,7 +157,7 @@ fun LibraryScreen(
                 ) {
                     if (isRefreshing) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
+                            modifier = Modifier.size(22.dp),
                             color = PyracubeAccent,
                             strokeWidth = 2.dp
                         )
@@ -157,11 +165,14 @@ fun LibraryScreen(
                         Icon(
                             imageVector = Icons.Default.Refresh,
                             contentDescription = "Refresh library",
-                            tint = PyracubeAccent
+                            tint = PyracubeAccent,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -169,10 +180,9 @@ fun LibraryScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "All Songs (${songs.size})",
+                    text = "All Songs",
                     color = PyracubeTextPrimary,
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(top = 20.dp)
+                    style = MaterialTheme.typography.titleMedium
                 )
 
                 Box {
@@ -181,8 +191,9 @@ fun LibraryScreen(
                         color = PyracubeAccent,
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier
-                            .padding(top = 20.dp)
+                            .clip(RoundedCornerShape(8.dp))
                             .clickable { showSortMenu = true }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
 
                     DropdownMenu(
@@ -221,11 +232,35 @@ fun LibraryScreen(
         if (songs.isEmpty()) {
 
             item {
-                Text(
-                    text = "No music found.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 16.dp)
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 48.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MusicNote,
+                        contentDescription = null,
+                        tint = PyracubeTextMuted,
+                        modifier = Modifier.size(48.dp)
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Text(
+                        text = "No music found",
+                        color = PyracubeTextPrimary,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Text(
+                        text = "Add music to your storage folder to see it here",
+                        color = PyracubeTextMuted,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
             }
 
         } else {
@@ -238,43 +273,40 @@ fun LibraryScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surface)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(PyracubeSurface)
                         .clickable {
                             onSongClick(song, sortedSongs)
                         }
-                        .padding(14.dp),
+                        .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
 
-                    // Album artwork
                     if (song.artworkUri != null) {
 
                         AsyncImage(
                             model = File(song.artworkUri),
                             contentDescription = "${song.title} artwork",
                             modifier = Modifier
-                                .size(56.dp)
-                                .clip(RoundedCornerShape(10.dp)),
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(8.dp)),
                             contentScale = ContentScale.Crop
                         )
 
                     } else {
 
-                        // Fallback when artwork is unavailable
                         Box(
                             modifier = Modifier
-                                .size(56.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(PyracubeSurfaceVariant),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.MusicNote,
                                 contentDescription = null,
                                 tint = PyracubeAccent,
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .align(Alignment.Center)
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                     }
@@ -282,21 +314,23 @@ fun LibraryScreen(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(start = 14.dp)
+                            .padding(start = 12.dp)
                     ) {
 
                         Text(
                             text = song.title,
                             color = PyracubeTextPrimary,
                             style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
 
                         Text(
-                            text = "${song.artist} • ${formatDuration(song.duration)}",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1
+                            text = "${song.artist} \u2022 ${formatDuration(song.duration)}",
+                            color = PyracubeTextSecondary,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

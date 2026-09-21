@@ -18,6 +18,9 @@ private val PyracubeDarkColorScheme = darkColorScheme(
     secondary = PyracubeAccentBright,
     onSecondary = PyracubeBlack,
 
+    tertiary = PyracubeAccentDark,
+    onTertiary = PyracubeTextPrimary,
+
     background = PyracubeBackground,
     onBackground = PyracubeTextPrimary,
 
@@ -26,6 +29,10 @@ private val PyracubeDarkColorScheme = darkColorScheme(
 
     surfaceVariant = PyracubeSurfaceVariant,
     onSurfaceVariant = PyracubeTextSecondary,
+
+    surfaceContainerLow = PyracubeSurface,
+    surfaceContainer = PyracubeSurfaceVariant,
+    surfaceContainerHigh = PyracubeSurfaceElevated,
 
     outline = PyracubeDivider,
 

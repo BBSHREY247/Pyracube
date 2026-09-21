@@ -1,6 +1,7 @@
 package com.pyracube.music.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,43 +15,52 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.pyracube.music.data.SongEntity
 import com.pyracube.music.ui.theme.PyracubeAccent
 import com.pyracube.music.ui.theme.PyracubeBackground
 import com.pyracube.music.ui.theme.PyracubeSurface
 import com.pyracube.music.ui.theme.PyracubeSurfaceVariant
+import com.pyracube.music.ui.theme.PyracubeTextMuted
 import com.pyracube.music.ui.theme.PyracubeTextPrimary
 import com.pyracube.music.ui.theme.PyracubeTextSecondary
+import java.util.Calendar
 
 @Composable
 fun HomeScreen(
+    songs: List<SongEntity>,
+    onNavigateToLibrary: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
 
-    val recentSongs = listOf(
-        "Midnight Drive",
-        "Afterglow",
-        "Neon Skies",
-        "Lost in Time"
-    )
+    val greeting = remember {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        when {
+            hour < 12 -> "Good morning"
+            hour < 17 -> "Good afternoon"
+            else -> "Good evening"
+        }
+    }
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .background(PyracubeBackground),
-
         contentPadding = PaddingValues(
             start = 20.dp,
             end = 20.dp,
@@ -60,32 +70,29 @@ fun HomeScreen(
     ) {
 
         item {
-
             Text(
-                text = "Good evening",
+                text = greeting,
                 color = PyracubeTextSecondary,
-                fontSize = 15.sp
+                style = MaterialTheme.typography.bodyLarge
             )
 
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             Text(
                 text = "Pyracube",
                 color = PyracubeTextPrimary,
-                fontSize = 30.sp,
-                fontWeight = FontWeight.Bold
+                style = MaterialTheme.typography.displayLarge
             )
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(32.dp))
 
             Text(
                 text = "Quick Access",
                 color = PyracubeTextPrimary,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold
+                style = MaterialTheme.typography.titleLarge
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -93,82 +100,46 @@ fun HomeScreen(
             ) {
 
                 QuickAccessCard(
-                    icon = "♡",
+                    icon = Icons.Default.FavoriteBorder,
                     title = "Favorites",
+                    subtitle = "Your liked songs",
                     modifier = Modifier.weight(1f)
                 )
 
                 QuickAccessCard(
-                    icon = "♫",
+                    icon = Icons.AutoMirrored.Filled.QueueMusic,
                     title = "Playlists",
+                    subtitle = "Browse collections",
                     modifier = Modifier.weight(1f)
                 )
             }
 
-            Spacer(modifier = Modifier.height(30.dp))
+            Spacer(modifier = Modifier.height(32.dp))
         }
 
         item {
-
-            Text(
-                text = "Recently Played",
-                color = PyracubeTextPrimary,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-
-                items(recentSongs) { song ->
-
-                    RecentSongCard(song)
-                }
-            }
-
-            Spacer(modifier = Modifier.height(30.dp))
-        }
-
-        item {
-
             Text(
                 text = "Your Music",
                 color = PyracubeTextPrimary,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold
+                style = MaterialTheme.typography.titleLarge
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             MusicActionRow(
-                icon = "♫",
+                icon = Icons.Default.MusicNote,
                 title = "All Songs",
-                subtitle = "Browse your offline collection"
+                subtitle = "${songs.size} songs in your library",
+                onClick = onNavigateToLibrary
             )
 
-            HorizontalDivider(
-                color = Color(0xFF202927),
-                modifier = Modifier.padding(vertical = 8.dp)
-            )
+            Spacer(modifier = Modifier.height(8.dp))
 
             MusicActionRow(
-                icon = "▣",
-                title = "Albums",
-                subtitle = "Explore albums"
-            )
-
-            HorizontalDivider(
-                color = Color(0xFF202927),
-                modifier = Modifier.padding(vertical = 8.dp)
-            )
-
-            MusicActionRow(
-                icon = "♬",
-                title = "Artists",
-                subtitle = "Explore artists"
+                icon = Icons.Default.LibraryMusic,
+                title = "Library",
+                subtitle = "Browse your offline collection",
+                onClick = onNavigateToLibrary
             )
         }
     }
@@ -176,133 +147,104 @@ fun HomeScreen(
 
 @Composable
 private fun QuickAccessCard(
-    icon: String,
+    icon: ImageVector,
     title: String,
+    subtitle: String,
     modifier: Modifier = Modifier
 ) {
-
     Column(
         modifier = modifier
-            .height(105.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .height(110.dp)
+            .clip(RoundedCornerShape(16.dp))
             .background(PyracubeSurface)
             .padding(16.dp),
-
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-
-        Text(
-            text = icon,
-            color = PyracubeAccent,
-            fontSize = 26.sp
-        )
-
-        Text(
-            text = title,
-            color = PyracubeTextPrimary,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium
-        )
-    }
-}
-
-@Composable
-private fun RecentSongCard(
-    title: String
-) {
-
-    Column(
-        modifier = Modifier.width(145.dp)
-    ) {
-
         Box(
             modifier = Modifier
-                .size(145.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .size(40.dp)
+                .clip(RoundedCornerShape(10.dp))
                 .background(PyracubeSurfaceVariant),
-
             contentAlignment = Alignment.Center
         ) {
-
-            Text(
-                text = "♫",
-                color = PyracubeAccent,
-                fontSize = 42.sp
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = PyracubeAccent,
+                modifier = Modifier.size(22.dp)
             )
         }
 
-        Spacer(modifier = Modifier.height(9.dp))
+        Column {
+            Text(
+                text = title,
+                color = PyracubeTextPrimary,
+                style = MaterialTheme.typography.titleMedium
+            )
 
-        Text(
-            text = title,
-            color = PyracubeTextPrimary,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium
-        )
-
-        Text(
-            text = "Pyracube Artist",
-            color = PyracubeTextSecondary,
-            fontSize = 13.sp
-        )
+            Text(
+                text = subtitle,
+                color = PyracubeTextMuted,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
     }
 }
 
 @Composable
 private fun MusicActionRow(
-    icon: String,
+    icon: ImageVector,
     title: String,
-    subtitle: String
+    subtitle: String,
+    onClick: () -> Unit = {}
 ) {
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 10.dp),
-
+            .clip(RoundedCornerShape(14.dp))
+            .background(PyracubeSurface)
+            .clickable { onClick() }
+            .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-
         Box(
             modifier = Modifier
-                .size(50.dp)
-                .clip(RoundedCornerShape(15.dp))
-                .background(PyracubeSurface),
-
+                .size(48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(PyracubeSurfaceVariant),
             contentAlignment = Alignment.Center
         ) {
-
-            Text(
-                text = icon,
-                color = PyracubeAccent,
-                fontSize = 24.sp
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = PyracubeAccent,
+                modifier = Modifier.size(24.dp)
             )
         }
 
-        Spacer(modifier = Modifier.width(15.dp))
+        Spacer(modifier = Modifier.width(14.dp))
 
         Column(
             modifier = Modifier.weight(1f)
         ) {
-
             Text(
                 text = title,
                 color = PyracubeTextPrimary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium
+                style = MaterialTheme.typography.titleMedium
             )
 
             Text(
                 text = subtitle,
                 color = PyracubeTextSecondary,
-                fontSize = 13.sp
+                style = MaterialTheme.typography.bodySmall
             )
         }
 
-        Text(
-            text = "›",
-            color = PyracubeTextSecondary,
-            fontSize = 26.sp
+        Icon(
+            imageVector = Icons.Default.MusicNote,
+            contentDescription = null,
+            tint = PyracubeTextMuted,
+            modifier = Modifier.size(18.dp)
         )
     }
 }

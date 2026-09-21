@@ -10,13 +10,13 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import com.pyracube.music.ui.theme.PyracubeAccent
 import com.pyracube.music.ui.theme.PyracubeBackground
+import com.pyracube.music.ui.theme.PyracubeSurface
 import com.pyracube.music.ui.theme.PyracubeTextMuted
-import com.pyracube.music.ui.theme.PyracubeTextPrimary
 
 data class BottomNavItem(
     val label: String,
@@ -37,35 +37,29 @@ fun BottomNavigationBar(
     onItemSelected: (Int) -> Unit
 ) {
     NavigationBar(
-        containerColor = PyracubeBackground,
+        containerColor = PyracubeSurface,
         tonalElevation = 0.dp
     ) {
         navigationItems.forEachIndexed { index, item ->
 
             NavigationBarItem(
                 selected = selectedIndex == index,
-
-                onClick = {
-                    onItemSelected(index)
-                },
-
+                onClick = { onItemSelected(index) },
                 icon = {
                     Icon(
                         imageVector = item.icon,
                         contentDescription = item.label
                     )
                 },
-
                 label = {
                     Text(item.label)
                 },
-
-                colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = PyracubeAccent,
                     selectedTextColor = PyracubeAccent,
                     unselectedIconColor = PyracubeTextMuted,
                     unselectedTextColor = PyracubeTextMuted,
-                    indicatorColor = Color(0xFF18352C)
+                    indicatorColor = PyracubeAccent.copy(alpha = 0.12f)
                 )
             )
         }

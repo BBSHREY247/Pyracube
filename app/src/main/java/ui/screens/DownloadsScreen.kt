@@ -2,33 +2,58 @@ package com.pyracube.music.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.pyracube.music.data.DownloadTaskEntity
 import com.pyracube.music.data.DownloadRepository
+import com.pyracube.music.ui.theme.PyracubeAccent
 import com.pyracube.music.ui.theme.PyracubeBackground
+import com.pyracube.music.ui.theme.PyracubeDivider
+import com.pyracube.music.ui.theme.PyracubeError
+import com.pyracube.music.ui.theme.PyracubeSurface
+import com.pyracube.music.ui.theme.PyracubeSurfaceInput
+import com.pyracube.music.ui.theme.PyracubeSurfaceVariant
+import com.pyracube.music.ui.theme.PyracubeTextMuted
 import com.pyracube.music.ui.theme.PyracubeTextPrimary
+import com.pyracube.music.ui.theme.PyracubeTextSecondary
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 
@@ -62,10 +87,12 @@ fun DownloadsScreen(
                 style = MaterialTheme.typography.headlineLarge
             )
 
+            Spacer(modifier = Modifier.height(4.dp))
+
             Text(
-                text = "Download music from supported media URLs or YouTube playlists",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp)
+                text = "Download music from URLs or YouTube playlists",
+                color = PyracubeTextSecondary,
+                style = MaterialTheme.typography.bodyMedium
             )
         }
 
@@ -80,14 +107,42 @@ fun DownloadsScreen(
                     .fillMaxWidth()
                     .padding(top = 24.dp),
                 label = {
-                    Text("Song, media, or playlist URL")
+                    Text("Media URL", color = PyracubeTextMuted)
                 },
                 placeholder = {
-                    Text("Paste a URL here")
+                    Text("Paste a URL here", color = PyracubeTextMuted)
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Link,
+                        contentDescription = null,
+                        tint = PyracubeTextMuted
+                    )
+                },
+                trailingIcon = {
+                    if (url.isNotEmpty()) {
+                        IconButton(onClick = { url = "" }) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Clear",
+                                tint = PyracubeTextMuted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 },
                 singleLine = true,
                 enabled = !isLoading,
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedBorderColor = PyracubeSurfaceVariant,
+                    focusedBorderColor = PyracubeAccent,
+                    unfocusedContainerColor = PyracubeSurfaceInput,
+                    focusedContainerColor = PyracubeSurfaceInput,
+                    cursorColor = PyracubeAccent,
+                    focusedTextColor = PyracubeTextPrimary,
+                    unfocusedTextColor = PyracubeTextPrimary
+                )
             )
         }
 
@@ -152,9 +207,25 @@ fun DownloadsScreen(
                 enabled = !isLoading,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp)
+                    .padding(top = 12.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = PyracubeAccent,
+                    contentColor = PyracubeBackground
+                )
             ) {
-                Text(if (isLoading) "Processing..." else "Add to Queue")
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = PyracubeBackground
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text(
+                    if (isLoading) "Processing..." else "Add to Queue",
+                    style = MaterialTheme.typography.labelLarge
+                )
             }
         }
 
@@ -162,28 +233,64 @@ fun DownloadsScreen(
             item {
                 Text(
                     text = msg,
-                    color = if (isFeedbackError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = 8.dp)
+                    color = if (isFeedbackError) PyracubeError else PyracubeAccent,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 4.dp)
                 )
             }
         }
 
         item {
+            Spacer(modifier = Modifier.height(8.dp))
+
             Text(
                 text = "Download Queue",
                 color = PyracubeTextPrimary,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)
+                style = MaterialTheme.typography.titleLarge
             )
+
+            Spacer(modifier = Modifier.height(12.dp))
         }
 
         if (downloads.isEmpty()) {
             item {
-                Text(
-                    text = "No downloads yet.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(PyracubeSurface),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CloudDownload,
+                            contentDescription = null,
+                            tint = PyracubeTextMuted,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Text(
+                        text = "No downloads yet",
+                        color = PyracubeTextPrimary,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Text(
+                        text = "Paste a URL above to start downloading",
+                        color = PyracubeTextMuted,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
             }
         } else {
             items(
@@ -223,88 +330,88 @@ private fun DownloadCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surface)
+            .clip(RoundedCornerShape(14.dp))
+            .background(PyracubeSurface)
             .padding(16.dp)
     ) {
-        Text(
-            text = download.title,
-            color = PyracubeTextPrimary,
-            style = MaterialTheme.typography.titleMedium
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = download.title,
+                    color = PyracubeTextPrimary,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1
+                )
 
-        Text(
-            text = download.artist,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(top = 4.dp)
-        )
+                Spacer(modifier = Modifier.height(2.dp))
+
+                Text(
+                    text = download.artist,
+                    color = PyracubeTextSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1
+                )
+            }
+
+            DownloadStatusBadge(status = download.status)
+        }
 
         Text(
             text = download.sourceUrl,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = PyracubeTextMuted,
             style = MaterialTheme.typography.bodySmall,
-            maxLines = 2,
+            maxLines = 1,
             modifier = Modifier.padding(top = 8.dp)
         )
 
-        Text(
-            text = when (download.sourceType) {
-                "DIRECT_AUDIO" -> "Direct audio"
-                "WEB_MEDIA" -> "Web media"
-                else -> "Unknown source"
-            },
-            color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(top = 6.dp)
-        )
-
         if (download.status == DownloadTaskEntity.STATUS_DOWNLOADING) {
+            Spacer(modifier = Modifier.height(12.dp))
+
             LinearProgressIndicator(
                 progress = { download.progress / 100f },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 14.dp)
+                    .height(4.dp)
                     .clip(RoundedCornerShape(50)),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                color = PyracubeAccent,
+                trackColor = PyracubeSurfaceVariant
             )
-        }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+            Spacer(modifier = Modifier.height(4.dp))
+
             Text(
-                text = download.status,
-                color = when (download.status) {
-                    DownloadTaskEntity.STATUS_FAILED -> MaterialTheme.colorScheme.error
-                    DownloadTaskEntity.STATUS_CANCELLED -> MaterialTheme.colorScheme.onSurfaceVariant
-                    DownloadTaskEntity.STATUS_DOWNLOADING -> MaterialTheme.colorScheme.primary
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                style = MaterialTheme.typography.bodySmall
+                text = "${download.progress}%",
+                color = PyracubeTextSecondary,
+                style = MaterialTheme.typography.labelSmall
             )
-
-            if (download.status == DownloadTaskEntity.STATUS_DOWNLOADING) {
-                Text(
-                    text = "${download.progress}%",
-                    color = PyracubeTextPrimary,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(start = 8.dp)
-                )
-            }
         }
 
         if (!download.errorMessage.isNullOrBlank() && download.status == DownloadTaskEntity.STATUS_FAILED) {
-            Text(
-                text = download.errorMessage,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 6.dp)
-            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Error,
+                    contentDescription = null,
+                    tint = PyracubeError,
+                    modifier = Modifier.size(14.dp)
+                )
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                Text(
+                    text = download.errorMessage,
+                    color = PyracubeError,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2
+                )
+            }
         }
 
         Row(
@@ -317,32 +424,83 @@ private fun DownloadCard(
             when (download.status) {
                 DownloadTaskEntity.STATUS_DOWNLOADING,
                 DownloadTaskEntity.STATUS_PENDING -> {
-                    androidx.compose.material3.OutlinedButton(
+                    OutlinedButton(
                         onClick = { onCancel(download.id) },
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(10.dp),
+                        border = ButtonDefaults.outlinedButtonBorder(enabled = true)
                     ) {
-                        Text("Cancel")
+                        Text("Cancel", style = MaterialTheme.typography.labelMedium)
                     }
                 }
 
                 DownloadTaskEntity.STATUS_FAILED,
                 DownloadTaskEntity.STATUS_CANCELLED -> {
-                    androidx.compose.material3.OutlinedButton(
+                    OutlinedButton(
                         onClick = { onDelete(download.id) },
                         shape = RoundedCornerShape(10.dp),
+                        border = ButtonDefaults.outlinedButtonBorder(enabled = true),
                         modifier = Modifier.padding(end = 8.dp)
                     ) {
-                        Text("Remove")
+                        Text("Remove", style = MaterialTheme.typography.labelMedium)
                     }
 
                     Button(
                         onClick = { onRetry(download.id) },
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PyracubeAccent,
+                            contentColor = PyracubeBackground
+                        )
                     ) {
-                        Text("Restart")
+                        Text("Restart", style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DownloadStatusBadge(status: String) {
+    val (backgroundColor, textColor, label) = when (status) {
+        DownloadTaskEntity.STATUS_PENDING -> Triple(
+            PyracubeSurfaceVariant,
+            PyracubeTextSecondary,
+            "Pending"
+        )
+        DownloadTaskEntity.STATUS_DOWNLOADING -> Triple(
+            PyracubeAccent.copy(alpha = 0.15f),
+            PyracubeAccent,
+            "Downloading"
+        )
+        DownloadTaskEntity.STATUS_COMPLETED -> Triple(
+            PyracubeAccent.copy(alpha = 0.15f),
+            PyracubeAccent,
+            "Done"
+        )
+        DownloadTaskEntity.STATUS_FAILED -> Triple(
+            PyracubeError.copy(alpha = 0.15f),
+            PyracubeError,
+            "Failed"
+        )
+        DownloadTaskEntity.STATUS_CANCELLED -> Triple(
+            PyracubeSurfaceVariant,
+            PyracubeTextMuted,
+            "Cancelled"
+        )
+        else -> Triple(PyracubeSurfaceVariant, PyracubeTextSecondary, status)
+    }
+
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(backgroundColor)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    ) {
+        Text(
+            text = label,
+            color = textColor,
+            style = MaterialTheme.typography.labelSmall
+        )
     }
 }

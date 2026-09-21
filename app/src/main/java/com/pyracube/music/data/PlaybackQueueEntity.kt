@@ -17,6 +17,8 @@ data class PlaybackQueueEntity(
 
     val repeatMode: String = REPEAT_OFF,
 
+    val shuffleSongIds: String = "[]",
+
     val shuffleCompletedIds: String = "[]",
 
     val position: Long = 0L,

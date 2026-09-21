@@ -10,6 +10,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import com.pyracube.music.data.AppDatabase
 import com.pyracube.music.data.PlaybackQueueEntity
 import com.pyracube.music.data.PlaybackQueueRepository
 import com.pyracube.music.data.SongEntity
@@ -58,8 +59,11 @@ class PlayerManager(context: Context) {
     private val queueRepository =
         PlaybackQueueRepository(appContext)
 
-    private var songDao = com.pyracube.music.data.AppDatabase
+    private var songDao = AppDatabase
         .getInstance(appContext).songDao()
+
+    private var queueDao = AppDatabase
+        .getInstance(appContext).playbackQueueDao()
 
     // Track whether the current transition was user-initiated
     private var userInitiatedTransition = false
@@ -160,17 +164,51 @@ class PlayerManager(context: Context) {
     }
 
     fun next() {
-        userInitiatedTransition = true
         val ctrl = controller ?: return
-        ctrl.seekToNextMediaItem()
-        ctrl.play()
+        scope.launch {
+            val advance = queueRepository.advanceToNext()
+            if (advance.songId == null) {
+                // Queue finished
+                Log.i("PlayerManager", "Queue finished on Next")
+                queueRepository.savePosition(0L)
+                updateState()
+                return@launch
+            }
+
+            userInitiatedTransition = true
+
+            if (advance.isNewCycle && advance.newShuffleSongIds != null) {
+                // A new shuffle cycle was created
+                val songs = loadSongs(advance.newShuffleSongIds)
+                val mediaItems = songs.map { buildMediaItem(it) }
+                ctrl.setMediaItems(mediaItems, 0, 0L)
+                ctrl.prepare()
+                ctrl.play()
+            } else {
+                ctrl.seekTo(advance.queueIndex, 0L)
+                ctrl.play()
+            }
+            updateState()
+        }
     }
 
     fun previous() {
-        userInitiatedTransition = true
         val ctrl = controller ?: return
-        ctrl.seekToPreviousMediaItem()
-        ctrl.play()
+        if (ctrl.currentPosition > 3000L) {
+            ctrl.seekTo(0L)
+            ctrl.play()
+            return
+        }
+
+        scope.launch {
+            val prev = queueRepository.goToPrevious()
+            if (prev.songId != null) {
+                userInitiatedTransition = true
+                ctrl.seekTo(prev.queueIndex, 0L)
+                ctrl.play()
+                updateState()
+            }
+        }
     }
 
     fun pause() {
@@ -190,46 +228,87 @@ class PlayerManager(context: Context) {
         controller?.seekTo(positionMs)
     }
 
-    // TODO: Shuffle is disabled pending fix
     fun toggleShuffle() {
-        // Shuffle functionality temporarily disabled
+        val ctrl = controller ?: return
+        scope.launch {
+            val queue = queueRepository.getQueue() ?: return@launch
+            val isEnabling = !queue.shuffleEnabled
+            val currentPos = ctrl.currentPosition
+            val isPlaying = ctrl.isPlaying
+
+            if (isEnabling) {
+                val updatedQueue = queueRepository.enableShuffle()
+                val shuffleIds = updatedQueue.shuffleSongIds.fromJsonArray()
+                val songs = loadSongs(shuffleIds)
+                val mediaItems = songs.map { buildMediaItem(it) }
+                val newIndex = updatedQueue.currentIndex.coerceIn(0, mediaItems.lastIndex)
+
+                userInitiatedTransition = true
+                ctrl.setMediaItems(mediaItems, newIndex, currentPos)
+                if (isPlaying) ctrl.play()
+            } else {
+                val updatedQueue = queueRepository.disableShuffle()
+                val baseIds = updatedQueue.songIds.fromJsonArray()
+                val songs = loadSongs(baseIds)
+                val mediaItems = songs.map { buildMediaItem(it) }
+                val newIndex = updatedQueue.currentIndex.coerceIn(0, mediaItems.lastIndex)
+
+                userInitiatedTransition = true
+                ctrl.setMediaItems(mediaItems, newIndex, currentPos)
+                if (isPlaying) ctrl.play()
+            }
+            updateState()
+        }
     }
 
     fun cycleRepeatMode() {
         scope.launch {
-            queueRepository.cycleRepeatMode()
+            val updatedQueue = queueRepository.cycleRepeatMode()
+            controller?.let { ctrl ->
+                if (updatedQueue.repeatMode == PlaybackQueueEntity.REPEAT_ONE) {
+                    ctrl.repeatMode = Player.REPEAT_MODE_ONE
+                } else {
+                    ctrl.repeatMode = Player.REPEAT_MODE_OFF
+                }
+            }
             updateState()
         }
     }
 
     private fun handleMediaItemTransition(reason: Int) {
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
-            return // Initial setMediaItems, not a real transition
+            return // Playlist change or reordering, not an automatic completion
         }
 
         val ctrl = controller ?: return
 
         scope.launch {
             val queue = queueRepository.getQueue() ?: return@launch
-            val allIds = queue.songIds.fromJsonArray()
-            val currentId = getCurrentSongId(ctrl) ?: return@launch
-            val newIndex = allIds.indexOf(currentId)
+            val isShuffle = queue.shuffleEnabled
+            val activeIds = if (isShuffle) {
+                queue.shuffleSongIds.fromJsonArray()
+            } else {
+                queue.songIds.fromJsonArray()
+            }
 
-            if (newIndex >= 0) {
-                queueRepository.getQueue()?.let { q ->
-                    com.pyracube.music.data.AppDatabase
-                        .getInstance(appContext)
-                        .playbackQueueDao()
-                        .updateCurrentIndex(
-                            PlaybackQueueEntity.ACTIVE_QUEUE_ID,
-                            newIndex
-                        )
+            // Natural transition: the previous song reached the end and finished playing
+            if (!userInitiatedTransition && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                if (queue.currentIndex in activeIds.indices) {
+                    val completedSongId = activeIds[queue.currentIndex]
+                    if (isShuffle) {
+                        queueRepository.markShuffleCompleted(completedSongId)
+                    }
                 }
             }
 
-            // Update shuffle history for non-user transitions
-            if (!userInitiatedTransition && queue.shuffleEnabled) {
-                // Natural transition: add previous song to history
+            val currentId = getCurrentSongId(ctrl) ?: return@launch
+            val newIndex = activeIds.indexOf(currentId)
+
+            if (newIndex >= 0) {
+                queueDao.updateCurrentIndex(
+                    PlaybackQueueEntity.ACTIVE_QUEUE_ID,
+                    newIndex
+                )
             }
 
             userInitiatedTransition = false
@@ -244,8 +323,19 @@ class PlayerManager(context: Context) {
 
         scope.launch {
             val queue = queueRepository.getQueue() ?: return@launch
-            val allIds = queue.songIds.fromJsonArray()
-            if (allIds.isEmpty()) return@launch
+            val isShuffle = queue.shuffleEnabled
+            val activeIds = if (isShuffle) {
+                queue.shuffleSongIds.fromJsonArray()
+            } else {
+                queue.songIds.fromJsonArray()
+            }
+            if (activeIds.isEmpty()) return@launch
+
+            // The last track in the playlist genuinely finished playing
+            val lastTrackId = activeIds.getOrNull(queue.currentIndex) ?: activeIds.last()
+            if (isShuffle) {
+                queueRepository.markShuffleCompleted(lastTrackId)
+            }
 
             when (queue.repeatMode) {
                 PlaybackQueueEntity.REPEAT_ONE -> {
@@ -253,17 +343,31 @@ class PlayerManager(context: Context) {
                     ctrl.play()
                 }
                 PlaybackQueueEntity.REPEAT_ALL -> {
-                    ctrl.seekTo(0L)
-                    ctrl.play()
-                }
-                else -> {
-                    val nextIndex = queue.currentIndex + 1
-                    if (nextIndex >= allIds.size) {
-                        Log.i("PlayerManager", "Queue finished")
-                        queueRepository.savePosition(0L)
+                    if (isShuffle) {
+                        // All songs in the shuffle cycle completed! Start a new cycle!
+                        val newCycleQueue = queueRepository.startNewShuffleCycle()
+                        val newIds = newCycleQueue.shuffleSongIds.fromJsonArray()
+                        val songs = loadSongs(newIds)
+                        val mediaItems = songs.map { buildMediaItem(it) }
+                        ctrl.setMediaItems(mediaItems, 0, 0L)
+                        ctrl.prepare()
+                        ctrl.play()
+                    } else {
+                        queueDao.updateCurrentIndex(
+                            PlaybackQueueEntity.ACTIVE_QUEUE_ID,
+                            0
+                        )
+                        ctrl.seekTo(0, 0L)
+                        ctrl.play()
                     }
                 }
+                else -> {
+                    // Queue finished
+                    Log.i("PlayerManager", "Queue finished")
+                    queueRepository.savePosition(0L)
+                }
             }
+            updateState()
         }
     }
 
@@ -280,7 +384,7 @@ class PlayerManager(context: Context) {
                 isPlaying = mediaController.isPlaying,
                 position = mediaController.currentPosition,
                 duration = if (mediaController.duration > 0) mediaController.duration else 0L,
-                shuffleEnabled = false, // TODO: temporarily disabled
+                shuffleEnabled = queue?.shuffleEnabled ?: false,
                 repeatMode = queue?.repeatMode ?: PlaybackQueueEntity.REPEAT_OFF,
                 hasQueue = queue != null
             )
@@ -314,18 +418,19 @@ class PlayerManager(context: Context) {
     private fun restoreState() {
         scope.launch {
             val queue = queueRepository.getQueue() ?: return@launch
-            val allIds = queue.songIds.fromJsonArray()
-            if (allIds.isEmpty()) return@launch
-
-            currentQueueSongIds = allIds
-
-            // Load songs from Room
-            val songs = mutableListOf<SongEntity>()
-            for (id in allIds) {
-                val song = songDao.getSongById(id)
-                if (song != null) songs.add(song)
+            val isShuffle = queue.shuffleEnabled
+            val shuffleIds = queue.shuffleSongIds.fromJsonArray()
+            val activeIds = if (isShuffle && shuffleIds.isNotEmpty()) {
+                shuffleIds
+            } else {
+                queue.songIds.fromJsonArray()
             }
+            if (activeIds.isEmpty()) return@launch
 
+            currentQueueSongIds = activeIds
+
+            // Load songs safely from Room
+            val songs = loadSongs(activeIds)
             if (songs.isEmpty()) return@launch
 
             val mediaItems = songs.map { buildMediaItem(it) }
@@ -336,8 +441,26 @@ class PlayerManager(context: Context) {
             ctrl.setMediaItems(mediaItems, restoreIndex, restorePosition)
             ctrl.prepare()
 
+            // Sync repeat mode with Media3
+            if (queue.repeatMode == PlaybackQueueEntity.REPEAT_ONE) {
+                ctrl.repeatMode = Player.REPEAT_MODE_ONE
+            } else {
+                ctrl.repeatMode = Player.REPEAT_MODE_OFF
+            }
+
             updateState()
         }
+    }
+
+    private suspend fun loadSongs(ids: List<Long>): List<SongEntity> {
+        val songs = mutableListOf<SongEntity>()
+        for (id in ids) {
+            val song = songDao.getSongById(id)
+            if (song != null) {
+                songs.add(song)
+            }
+        }
+        return songs
     }
 
     private fun getCurrentSongId(ctrl: MediaController): Long? {

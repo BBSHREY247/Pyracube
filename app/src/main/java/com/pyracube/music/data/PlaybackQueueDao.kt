@@ -35,4 +35,7 @@ interface PlaybackQueueDao {
 
     @Query("UPDATE playback_queue SET shuffleCompletedIds = :ids WHERE id = :id")
     suspend fun updateShuffleCompletedIds(id: Long, ids: String)
+
+    @Query("UPDATE playback_queue SET shuffleSongIds = :ids WHERE id = :id")
+    suspend fun updateShuffleSongIds(id: Long, ids: String)
 }

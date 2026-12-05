@@ -1,39 +1,43 @@
 package com.pyracube.music.ui.screens
 
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.pyracube.music.data.SongEntity
@@ -46,37 +50,57 @@ import com.pyracube.music.ui.theme.PyracubeTextMuted
 import com.pyracube.music.ui.theme.PyracubeTextPrimary
 import com.pyracube.music.ui.theme.PyracubeTextSecondary
 import java.io.File
+import java.text.Normalizer
+import java.util.Locale
 
 @Composable
 fun SearchScreen(
     songs: List<SongEntity>,
+    query: String,
+    onQueryChange: (String) -> Unit,
     onSongClick: (SongEntity, List<SongEntity>) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var query by remember { mutableStateOf("") }
+    val keyboardController = LocalSoftwareKeyboardController.current
 
-    val filteredSongs = remember(songs, query) {
-        if (query.isBlank()) {
-            emptyList()
+    val normalizedQuery = remember(query) {
+        normalizeSearchText(query)
+    }
+
+    val tokens = remember(normalizedQuery) {
+        normalizedQuery.split(' ').filter { it.isNotBlank() }
+    }
+
+    /*
+     * Pre-compute the searchable text for every song once per library change,
+     * so typing stays fast even with large libraries.
+     */
+    val searchIndex = remember(songs) {
+        songs.associate { song -> song.id to song.searchableText() }
+    }
+
+    val filteredSongs = remember(songs, tokens, searchIndex) {
+        if (tokens.isEmpty()) {
+            songs
         } else {
             songs.filter { song ->
-                song.title.contains(query, ignoreCase = true) ||
-                        song.artist.contains(query, ignoreCase = true)
+                val haystack = searchIndex[song.id].orEmpty()
+                tokens.all { token -> haystack.contains(token) }
             }
         }
     }
 
-    LazyColumn(
+    Column(
         modifier = modifier
             .fillMaxSize()
             .background(PyracubeBackground)
-            .padding(horizontal = 20.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            top = 20.dp,
-            bottom = 20.dp
-        )
+            .imePadding()
     ) {
-        item {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, top = 20.dp)
+        ) {
             Text(
                 text = "Search",
                 color = PyracubeTextPrimary,
@@ -86,7 +110,7 @@ fun SearchScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Search your offline music",
+                text = "Find any song in your library",
                 color = PyracubeTextSecondary,
                 style = MaterialTheme.typography.bodyLarge
             )
@@ -95,11 +119,11 @@ fun SearchScreen(
 
             OutlinedTextField(
                 value = query,
-                onValueChange = { query = it },
+                onValueChange = onQueryChange,
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = {
                     Text(
-                        "Search by title or artist",
+                        "Search songs, artists, albums",
                         color = PyracubeTextMuted
                     )
                 },
@@ -110,7 +134,30 @@ fun SearchScreen(
                         tint = PyracubeTextMuted
                     )
                 },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(
+                            onClick = {
+                                onQueryChange("")
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Clear,
+                                contentDescription = "Clear search",
+                                tint = PyracubeTextMuted
+                            )
+                        }
+                    }
+                },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    imeAction = ImeAction.Search
+                ),
+                keyboardActions = KeyboardActions(
+                    onSearch = {
+                        keyboardController?.hide()
+                    }
+                ),
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     unfocusedBorderColor = PyracubeSurfaceVariant,
@@ -126,92 +173,101 @@ fun SearchScreen(
             Spacer(modifier = Modifier.height(20.dp))
         }
 
-        if (query.isNotBlank() && filteredSongs.isEmpty()) {
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 48.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = null,
-                        tint = PyracubeTextMuted,
-                        modifier = Modifier.size(48.dp)
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = "No results found",
-                        color = PyracubeTextPrimary,
-                        style = MaterialTheme.typography.titleMedium
-                    )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Text(
-                        text = "Try searching with a different keyword",
-                        color = PyracubeTextMuted,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
-            }
-        } else if (query.isBlank() && songs.isEmpty()) {
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 48.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.MusicNote,
-                        contentDescription = null,
-                        tint = PyracubeTextMuted,
-                        modifier = Modifier.size(48.dp)
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = "No music found",
-                        color = PyracubeTextPrimary,
-                        style = MaterialTheme.typography.titleMedium
-                    )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Text(
-                        text = "Add music to your library to start searching",
-                        color = PyracubeTextMuted,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
-            }
-        } else if (query.isNotBlank()) {
-            item {
-                Text(
-                    text = "${filteredSongs.size} result${if (filteredSongs.size != 1) "s" else ""}",
-                    color = PyracubeTextSecondary,
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-            }
-
-            items(
-                items = filteredSongs,
-                key = { it.id }
-            ) { song ->
-                SearchResultRow(
-                    song = song,
-                    onClick = {
-                        onSongClick(song, filteredSongs)
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(horizontal = 20.dp),
+            contentPadding = PaddingValues(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            when {
+                songs.isEmpty() -> {
+                    item {
+                        EmptySearchState(
+                            title = "No music found",
+                            subtitle = "Add music to your library to start searching",
+                            icon = Icons.Default.MusicNote
+                        )
                     }
-                )
+                }
+
+                filteredSongs.isEmpty() -> {
+                    item {
+                        EmptySearchState(
+                            title = "No results found",
+                            subtitle = "Try searching with a different keyword",
+                            icon = Icons.Default.Search
+                        )
+                    }
+                }
+
+                else -> {
+                    item {
+                        Text(
+                            text = if (tokens.isEmpty()) {
+                                "${filteredSongs.size} song${if (filteredSongs.size != 1) "s" else ""}"
+                            } else {
+                                "${filteredSongs.size} result${if (filteredSongs.size != 1) "s" else ""}"
+                            },
+                            color = PyracubeTextSecondary,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(bottom = 2.dp)
+                        )
+                    }
+
+                    items(
+                        items = filteredSongs,
+                        key = { it.id }
+                    ) { song ->
+                        SearchResultRow(
+                            song = song,
+                            onClick = {
+                                keyboardController?.hide()
+                                onSongClick(song, filteredSongs)
+                            }
+                        )
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun EmptySearchState(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = PyracubeTextMuted,
+            modifier = Modifier.size(48.dp)
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text(
+            text = title,
+            color = PyracubeTextPrimary,
+            style = MaterialTheme.typography.titleMedium
+        )
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        Text(
+            text = subtitle,
+            color = PyracubeTextMuted,
+            style = MaterialTheme.typography.bodyMedium
+        )
     }
 }
 
@@ -268,11 +324,35 @@ private fun SearchResultRow(
             )
 
             Text(
-                text = song.artist,
+                text = if (song.artist.isBlank()) song.album else song.artist,
                 color = PyracubeTextSecondary,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1
             )
         }
     }
+}
+
+/*
+ * Normalize text so search ignores case, accents, punctuation and
+ * extra whitespace. Keeps letters/digits from every language intact.
+ */
+private fun normalizeSearchText(value: String): String {
+    val lower = value.lowercase(Locale.getDefault())
+    val decomposed = Normalizer.normalize(lower, Normalizer.Form.NFD)
+    return decomposed
+        .replace(Regex("\\p{Mn}+"), "")
+        .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+        .trim()
+        .replace(Regex("\\s+"), " ")
+}
+
+private fun SongEntity.searchableText(): String {
+    val fileName = runCatching {
+        Uri.decode(uri.substringAfterLast('/'))
+    }.getOrDefault("")
+
+    return normalizeSearchText(
+        "$title $artist $album $fileName"
+    )
 }

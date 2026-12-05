@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -65,6 +66,10 @@ fun PyracubeApp() {
 
     var selectedTab by remember {
         mutableIntStateOf(0)
+    }
+
+    var searchQuery by rememberSaveable {
+        mutableStateOf("")
     }
 
     var showPlayer by remember {
@@ -163,8 +168,12 @@ fun PyracubeApp() {
         rememberLauncherForActivityResult(
             contract =
                 ActivityResultContracts.RequestPermission()
-        ) {
-            // Music scanning is handled by syncMusic().
+        ) { granted ->
+            // The first scan can run before the user grants permission.
+            // Rescan once access is granted so the library (and search) fills up.
+            if (granted) {
+                musicSyncRequest++
+            }
         }
 
     LaunchedEffect(Unit) {
@@ -348,6 +357,8 @@ fun PyracubeApp() {
 
                     SearchScreen(
                         songs = songs,
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
                         onSongClick = { song, sortedSongs ->
 
                             controller?.let {

@@ -59,6 +59,9 @@ class PlayerManager(context: Context) {
     private val queueRepository =
         PlaybackQueueRepository(appContext)
 
+    private val playbackPreferences =
+        PlaybackPreferences(appContext)
+
     private var songDao = AppDatabase
         .getInstance(appContext).songDao()
 
@@ -362,9 +365,21 @@ class PlayerManager(context: Context) {
                     }
                 }
                 else -> {
-                    // Queue finished
-                    Log.i("PlayerManager", "Queue finished")
-                    queueRepository.savePosition(0L)
+                    if (isShuffle) {
+                        // Reshuffle and start playing again
+                        val newCycleQueue = queueRepository.startNewShuffleCycle()
+                        val newIds = newCycleQueue.shuffleSongIds.fromJsonArray()
+                        val songs = loadSongs(newIds)
+                        val mediaItems = songs.map { buildMediaItem(it) }
+                        delay(playbackPreferences.getDelayMs())
+                        ctrl.setMediaItems(mediaItems, 0, 0L)
+                        ctrl.prepare()
+                        ctrl.play()
+                    } else {
+                        // Queue finished
+                        Log.i("PlayerManager", "Queue finished")
+                        queueRepository.savePosition(0L)
+                    }
                 }
             }
             updateState()

@@ -22,14 +22,20 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.pyracube.music.data.MusicStorageManager
+import com.pyracube.music.data.PlaybackPreferences
 import com.pyracube.music.ui.theme.PyracubeAccent
 import com.pyracube.music.ui.theme.PyracubeBackground
 import com.pyracube.music.ui.theme.PyracubeDivider
@@ -42,6 +48,7 @@ import com.pyracube.music.ui.theme.PyracubeTextSecondary
 @Composable
 fun MoreScreen(
     storageManager: MusicStorageManager,
+    playbackPreferences: PlaybackPreferences,
     onMusicStorageClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -97,12 +104,20 @@ fun MoreScreen(
             modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
         )
 
-        MoreOption(
-            icon = Icons.Default.Settings,
-            title = "Playback Settings",
-            subtitle = "Configure playback behavior",
-            onClick = {}
-        )
+        var delaySeconds by remember {
+            mutableFloatStateOf(playbackPreferences.getDelayMs() / 1000f)
+        }
+        Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+            Text(text = "Delay between songs: ${delaySeconds.toInt()}s", color = PyracubeTextPrimary)
+            Slider(
+                value = delaySeconds,
+                onValueChange = { delaySeconds = it },
+                onValueChangeFinished = {
+                    playbackPreferences.setDelayMs((delaySeconds * 1000).toLong())
+                },
+                valueRange = 0f..10f
+            )
+        }
 
         Spacer(modifier = Modifier.height(24.dp))
 

@@ -330,6 +330,15 @@ class PlaybackQueueRepository(
     }
 
     /**
+     * Reorder the base songIds of the active queue.
+     */
+    suspend fun reorderQueue(newIds: List<Long>) = withContext(Dispatchers.IO) {
+        val queue = getQueue() ?: return@withContext
+        val updated = queue.copy(songIds = newIds.toJsonArray())
+        queueDao.saveQueue(updated)
+    }
+
+    /**
      * Clear the active queue.
      */
     suspend fun clearQueue() = withContext(Dispatchers.IO) {

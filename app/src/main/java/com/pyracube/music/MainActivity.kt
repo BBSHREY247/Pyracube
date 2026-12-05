@@ -28,6 +28,7 @@ import com.pyracube.music.data.DownloadRepository
 import com.pyracube.music.data.DownloadQueueController
 import com.pyracube.music.data.MusicRepository
 import com.pyracube.music.data.MusicStorageManager
+import com.pyracube.music.data.PlaybackPreferences
 import com.pyracube.music.player.PlayerManager
 import com.pyracube.music.permissions.musicPermission
 import com.pyracube.music.ui.components.BottomNavigationBar
@@ -435,8 +436,10 @@ fun PyracubeApp() {
 
                 4 -> {
 
+                    val playbackPreferences = remember { PlaybackPreferences(context) }
                     MoreScreen(
                         storageManager = storageManager,
+                        playbackPreferences = playbackPreferences,
 
                         onMusicStorageClick = {
                             showStorageScreen = true

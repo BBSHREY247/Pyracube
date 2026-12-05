@@ -13,6 +13,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.pyracube.music.data.AppDatabase
 import com.pyracube.music.data.PlaybackQueueEntity
 import com.pyracube.music.data.PlaybackQueueRepository
+import com.pyracube.music.data.PlaybackPreferences
 import com.pyracube.music.data.SongEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

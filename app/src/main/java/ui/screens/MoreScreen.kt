@@ -50,6 +50,7 @@ fun MoreScreen(
     storageManager: MusicStorageManager,
     playbackPreferences: PlaybackPreferences,
     onMusicStorageClick: () -> Unit,
+    onQueueClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -103,6 +104,15 @@ fun MoreScreen(
             style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
         )
+
+        MoreOption(
+            icon = Icons.Default.Settings,
+            title = "Playback Queue",
+            subtitle = "Reorder songs in current queue",
+            onClick = onQueueClick
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
 
         var delaySeconds by remember {
             mutableFloatStateOf(playbackPreferences.getDelayMs() / 1000f)

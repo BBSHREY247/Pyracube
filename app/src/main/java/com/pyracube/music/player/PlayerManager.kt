@@ -75,6 +75,8 @@ class PlayerManager(context: Context) {
     // In-memory cache of current queue song IDs for quick access
     private var currentQueueSongIds = listOf<Long>()
 
+    val currentQueueIds: List<Long> get() = currentQueueSongIds
+
     // Position save job
     private var positionSaveJob: Job? = null
 

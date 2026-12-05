@@ -38,6 +38,7 @@ import com.pyracube.music.ui.screens.HomeScreen
 import com.pyracube.music.ui.screens.LibraryScreen
 import com.pyracube.music.ui.screens.MoreScreen
 import com.pyracube.music.ui.screens.PlayerScreen
+import com.pyracube.music.ui.screens.QueueScreen
 import com.pyracube.music.ui.screens.SearchScreen
 import com.pyracube.music.ui.screens.StorageScreen
 import com.pyracube.music.ui.theme.PyracubeBackground
@@ -78,6 +79,10 @@ fun PyracubeApp() {
     }
 
     var showStorageScreen by remember {
+        mutableStateOf(false)
+    }
+
+    var showQueueScreen by remember {
         mutableStateOf(false)
     }
 
@@ -290,6 +295,21 @@ fun PyracubeApp() {
         return
     }
 
+    if (showQueueScreen) {
+        val queueSongs = songs.filter { it.id in playerManager.currentQueueIds }
+        QueueScreen(
+            songs = queueSongs,
+            onReorder = { newIds ->
+                scope.launch {
+                    com.pyracube.music.data.PlaybackQueueRepository(context).reorderQueue(newIds)
+                }
+            },
+            onBack = { showQueueScreen = false },
+            modifier = Modifier.fillMaxSize()
+        )
+        return
+    }
+
     // =========================================================
     // MAIN APP
     // =========================================================
@@ -443,6 +463,10 @@ fun PyracubeApp() {
 
                         onMusicStorageClick = {
                             showStorageScreen = true
+                        },
+
+                        onQueueClick = {
+                            showQueueScreen = true
                         },
 
                         modifier =

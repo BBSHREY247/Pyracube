@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,9 +43,12 @@ import com.pyracube.music.ui.theme.PyracubeTextSecondary
 fun QueueScreen(
     songs: List<SongEntity>,
     onReorder: (List<Long>) -> Unit,
+    onBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val queue = remember(songs) { mutableStateListOf(*songs.toTypedArray()) }
+
+    BackHandler { onBack() }
 
     Column(
         modifier = modifier
